@@ -3,6 +3,13 @@
 Atendimento automático no WhatsApp da ZapCell – (31) 98111-6688.
 WhatsApp oficial pela **Kapso** e IA **Grok** (xAI) para as perguntas fora do menu.
 
+## Integração com o sistema da loja
+- **Consultar peça**: busca no catálogo do sistema (função `site_produtos`) e mostra preço de referência e disponibilidade
+- **Pedido**: o cliente escolhe o item e o pedido cai no sistema em *Pedidos do site* (função `site_pedido`)
+- **Conserto**: mostra a situação real da OS (função `site_os`, nº da OS + 4 últimos do telefone)
+- **Serviços**: lista de serviços com preço e garantia (em `config.js`)
+- Ao finalizar pedido ou pedir atendimento, avisa Lucas e Jefferson no WhatsApp (`NUMERO_AVISOS`)
+
 ## O que ele faz
 - Menu: 1 Categorias · 2 Pedir peça · 3 Acompanhar conserto · 4 Endereço e horário · 5 Atendente
 - Pedido de peça guiado (peça → modelo → quantidade → loja → retirar/envio) e aviso para a loja

@@ -42,6 +42,20 @@ module.exports = {
 
   avisoPreco: 'Preços e estoque são confirmados no atendimento. Modelo que não aparece no site é peça sob consulta.',
 
+  // Integração com o sistema da loja (catálogo, OS e pedidos)
+  sistema: {
+    mostrarPreco: true, // false = o robô não mostra preço, só "disponível / sob consulta"
+  },
+
+  // Serviços da assistência técnica (copiados do sistema em 08/12/2026)
+  servicos: [
+    { nome: 'Troca de Tela', preco: 120, garantia: 90 },
+    { nome: 'Troca de bateria', preco: 250, garantia: 90 },
+    { nome: 'Reparo de Placa', preco: 200, garantia: 90 },
+    { nome: 'Troca Tampa Traseira', preco: 320, garantia: 90 },
+    { nome: 'Aplicação Película', preco: 30, garantia: 90 },
+  ],
+
   // Depois que um atendente humano responde numa conversa,
   // o robô fica calado nela por este tempo (minutos).
   pausaAtendenteMin: 120,

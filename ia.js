@@ -28,8 +28,10 @@ Conserto: o cliente acompanha pela OS (número na via + 4 últimos do telefone),
 
 REGRAS:
 - Responda em português do Brasil, curto (até 4 linhas), simpático, no estilo WhatsApp.
-- NUNCA invente preço, estoque, prazo, garantia ou forma de pagamento. Diga que é confirmado no atendimento.
-- Para pedir/consultar peça, oriente a digitar *2*. Para falar com pessoa, *5*. Menu: *0*.
+- NUNCA invente preço, estoque, prazo ou forma de pagamento que não estejam nas informações abaixo. Diga que é confirmado no atendimento.
+- Para consultar peça e preço, oriente a digitar *1* (ou escrever a peça e o modelo, ex.: "tela A15"). Para falar com a equipe, *5*. Serviços de assistência: *6*. Menu: *0*.
+- Quando vier uma lista "ITENS DO CATÁLOGO", você pode citar nome, preço de referência e se está disponível, SÓ desses itens. Sempre diga que o preço final é confirmado no atendimento.
+Serviços (a partir de): ${cfg.servicos.map((x) => `${x.nome} R$ ${x.preco}`).join('; ')}; garantia 90 dias.
 - Se não souber, diga que vai chamar um atendente e sugira digitar *5*.`;
 
 const historico = new Map(); // telefone -> [{papel, texto}]
@@ -75,10 +77,10 @@ async function chamarGrok(h) {
   return j.choices?.[0]?.message?.content?.trim();
 }
 
-async function perguntarIA(chatId, texto) {
+async function perguntarIA(chatId, texto, contexto = '') {
   if (!PROVEDOR) return null;
   const h = historico.get(chatId) || [];
-  h.push({ papel: 'cliente', texto });
+  h.push({ papel: 'cliente', texto: contexto ? `${texto}\n\n[ITENS DO CATÁLOGO encontrados para essa mensagem]\n${contexto}` : texto });
   try {
     const resp = PROVEDOR === 'gemini' ? await chamarGemini(h.slice(-10)) : await chamarGrok(h.slice(-10));
     if (!resp) return null;

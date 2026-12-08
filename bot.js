@@ -9,6 +9,7 @@ const crypto = require('crypto');
 const cfg = require('./config');
 const { processar, pausarPorAtendente } = require('./fluxo');
 const { perguntarIA, iaLigada, MODELO } = require('./ia');
+const sis = require('./sistema');
 
 const PORTA = process.env.PORT || 3000;
 const KAPSO_API_KEY = process.env.KAPSO_API_KEY || '';
@@ -16,9 +17,11 @@ const PHONE_NUMBER_ID = process.env.KAPSO_PHONE_NUMBER_ID || '';
 const WEBHOOK_SECRET = process.env.KAPSO_WEBHOOK_SECRET || '';
 const KAPSO_BASE = process.env.KAPSO_BASE_URL || 'https://api.kapso.ai/meta/whatsapp/v24.0';
 const SENHA_PAINEL = process.env.PAINEL_SENHA || '';
-// Número que recebe os avisos (55 + DDD + número). Ele precisa ter mandado
-// mensagem para o número da loja nas últimas 24h (regra do WhatsApp oficial).
-const NUMERO_AVISOS = (process.env.NUMERO_AVISOS || '').replace(/\D/g, '');
+// Números que recebem os avisos (55 + DDD + número), separados por vírgula.
+// Regra do WhatsApp oficial: cada um precisa ter mandado mensagem para o
+// número da loja nas últimas 24h para receber texto livre.
+const NUMEROS_AVISOS = (process.env.NUMERO_AVISOS || '')
+  .split(',').map((x) => x.replace(/\D/g, '')).filter((x) => x.length >= 12);
 
 const jaProcessadas = new Set();
 const avisosRecentes = []; // aparece no painel
@@ -50,7 +53,10 @@ async function enviar(para, texto) {
 async function avisarLoja(texto) {
   avisosRecentes.unshift({ quando: new Date().toISOString(), texto });
   avisosRecentes.length = Math.min(avisosRecentes.length, 100);
-  if (NUMERO_AVISOS) await enviar(NUMERO_AVISOS, texto);
+  for (const num of NUMEROS_AVISOS) {
+    const ok = await enviar(num, texto);
+    if (!ok) console.error(`Aviso NÃO entregue para ${num} (ele precisa mandar uma mensagem para o número da loja a cada 24h)`);
+  }
 }
 
 // ---------------- Webhook ----------------
@@ -103,10 +109,15 @@ async function tratarEvento(evento, payload) {
   const nome = conversa.contact_name || 'sem nome';
   const contato = `${nome} – wa.me/${telefone}`;
 
-  const r = processar(telefone, texto || '[mídia]', Date.now(), contato);
+  const r = await processar(telefone, texto || '[mídia]', Date.now(), contato, telefone);
 
   if (r.perguntarIA) {
-    const resp = texto ? await perguntarIA(telefone, texto) : null;
+    let contexto = '';
+    if (texto && sis.ligado()) {
+      const achados = await sis.buscarPecas(texto, 5);
+      if (achados.length) contexto = achados.map((p) => `${p.nome} | ${p.preco ? sis.brl(p.preco) : 'sem preço'} | ${p.disponivel ? 'disponível' : 'sob consulta'}`).join('\n');
+    }
+    const resp = texto ? await perguntarIA(telefone, texto, contexto) : null;
     r.respostas.push(resp || 'Desculpe, não entendi 😅\n\nDigite *0* para ver o menu ou *5* para falar com um atendente.');
   }
 
@@ -155,7 +166,8 @@ pre{white-space:pre-wrap;font-family:inherit;margin:4px 0 0}small{color:#9fb0cc}
 <h1>🤖 Robô ZapCell – ${esc(cfg.loja.whatsapp)}</h1>
 <div class="box">Kapso (API key): ${ok(KAPSO_API_KEY)}<br>Kapso (phone number id): ${ok(PHONE_NUMBER_ID)}<br>
 Segredo do webhook: ${ok(WEBHOOK_SECRET)}<br>IA: ${ok(iaLigada())} <span class="s">${esc(MODELO)}</span><br>
-Número de avisos: ${NUMERO_AVISOS ? esc(NUMERO_AVISOS) : '<span class="s">só neste painel</span>'}</div>
+Sistema da loja (catálogo/OS/pedidos): ${ok(sis.ligado())}<br>
+Avisos para: ${NUMEROS_AVISOS.length ? esc(NUMEROS_AVISOS.join(', ')) : '<span class="s">só neste painel</span>'}</div>
 <h2 style="font-size:16px">📣 Últimos pedidos / avisos</h2>${lista}
 </div></body></html>`);
 });
@@ -170,6 +182,7 @@ app.get('/teste-ia', async (req, res) => {
 app.get('/saude', (_req, res) => res.json({ ok: true, kapso: Boolean(KAPSO_API_KEY && PHONE_NUMBER_ID), ia: iaLigada() }));
 
 app.listen(PORTA, () => {
+  sis.carregarCatalogo(true).then((c) => console.log(`📦 Catálogo do sistema: ${c.length} itens`));
   console.log(`🤖 Robô ZapCell no ar na porta ${PORTA}`);
   console.log(`   Kapso: ${KAPSO_API_KEY && PHONE_NUMBER_ID ? 'configurada' : 'FALTA configurar'} | IA: ${MODELO}`);
 });
