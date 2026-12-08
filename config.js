@@ -58,5 +58,5 @@ module.exports = {
 
   // Depois que um atendente humano responde numa conversa,
   // o robô fica calado nela por este tempo (minutos).
-  pausaAtendenteMin: 240, // 4 horas
+  pausaAtendenteMin: 60, // 1 hora
 };
