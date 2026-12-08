@@ -160,6 +160,13 @@ Número de avisos: ${NUMERO_AVISOS ? esc(NUMERO_AVISOS) : '<span class="s">só n
 </div></body></html>`);
 });
 
+// Testa a IA pelo navegador: /teste-ia?senha=SUA_SENHA&p=pergunta
+app.get('/teste-ia', async (req, res) => {
+  if (SENHA_PAINEL && req.query.senha !== SENHA_PAINEL) return res.status(401).send('Acesso negado');
+  const resp = await perguntarIA('teste-painel', String(req.query.p || 'Vocês vendem tela de Galaxy A15?'));
+  res.json({ ia: MODELO, resposta: resp || '(sem resposta — veja os logs)' });
+});
+
 app.get('/saude', (_req, res) => res.json({ ok: true, kapso: Boolean(KAPSO_API_KEY && PHONE_NUMBER_ID), ia: iaLigada() }));
 
 app.listen(PORTA, () => {
