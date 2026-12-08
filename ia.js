@@ -1,12 +1,20 @@
 // ============================================================
-//  IA – GROK (xAI)
-//  Liga quando a variável XAI_API_KEY estiver preenchida.
-//  Chave: https://console.x.ai  →  API Keys
+//  IA DO ROBÔ
+//  - GEMINI_API_KEY preenchida -> usa Google Gemini (tem plano GRÁTIS)
+//      chave grátis: https://aistudio.google.com/apikey
+//  - XAI_API_KEY preenchida   -> usa Grok (xAI, pago por crédito)
+//  Se as duas estiverem preenchidas, usa o Gemini.
+//  Sem nenhuma chave o robô funciona só com o menu.
 // ============================================================
 const cfg = require('./config');
 
-const CHAVE = process.env.XAI_API_KEY || '';
-const MODELO = process.env.GROK_MODEL || 'grok-4';
+const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const XAI_KEY = process.env.XAI_API_KEY || '';
+const GROK_MODEL = process.env.GROK_MODEL || 'grok-4';
+
+const PROVEDOR = GEMINI_KEY ? 'gemini' : XAI_KEY ? 'grok' : '';
+const MODELO = PROVEDOR === 'gemini' ? GEMINI_MODEL : PROVEDOR === 'grok' ? GROK_MODEL : 'nenhuma';
 
 const L = cfg.loja;
 const INSTRUCOES = `Você é o atendente virtual da ${L.nome}, no WhatsApp.
@@ -22,37 +30,63 @@ REGRAS:
 - Para pedir/consultar peça, oriente a digitar *2*. Para falar com pessoa, *5*. Menu: *0*.
 - Se não souber, diga que vai chamar um atendente e sugira digitar *5*.`;
 
-const historico = new Map(); // telefone -> últimas mensagens
+const historico = new Map(); // telefone -> [{papel, texto}]
 
-function iaLigada() { return Boolean(CHAVE); }
+function iaLigada() { return Boolean(PROVEDOR); }
 
-async function perguntarIA(chatId, texto) {
-  if (!CHAVE) return null;
-  const h = historico.get(chatId) || [];
-  h.push({ role: 'user', content: texto });
-  try {
-    const r = await fetch('https://api.x.ai/v1/chat/completions', {
+async function chamarGemini(h) {
+  const r = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent`,
+    {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${CHAVE}` },
+      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': GEMINI_KEY },
       body: JSON.stringify({
-        model: MODELO,
-        messages: [{ role: 'system', content: INSTRUCOES }, ...h.slice(-10)],
-        temperature: 0.4,
-        max_tokens: 300,
+        systemInstruction: { parts: [{ text: INSTRUCOES }] },
+        contents: h.map((m) => ({ role: m.papel === 'ia' ? 'model' : 'user', parts: [{ text: m.texto }] })),
+        generationConfig: { temperature: 0.4, maxOutputTokens: 400, thinkingConfig: { thinkingBudget: 0 } },
       }),
       signal: AbortSignal.timeout(25000),
-    });
-    if (!r.ok) { console.error('Grok erro', r.status, (await r.text()).slice(0, 300)); return null; }
-    const j = await r.json();
-    const resp = j.choices?.[0]?.message?.content?.trim();
+    }
+  );
+  if (!r.ok) throw new Error(`Gemini ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  const j = await r.json();
+  return j.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('').trim();
+}
+
+async function chamarGrok(h) {
+  const r = await fetch('https://api.x.ai/v1/chat/completions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${XAI_KEY}` },
+    body: JSON.stringify({
+      model: GROK_MODEL,
+      messages: [
+        { role: 'system', content: INSTRUCOES },
+        ...h.map((m) => ({ role: m.papel === 'ia' ? 'assistant' : 'user', content: m.texto })),
+      ],
+      temperature: 0.4,
+      max_tokens: 300,
+    }),
+    signal: AbortSignal.timeout(25000),
+  });
+  if (!r.ok) throw new Error(`Grok ${r.status}: ${(await r.text()).slice(0, 300)}`);
+  const j = await r.json();
+  return j.choices?.[0]?.message?.content?.trim();
+}
+
+async function perguntarIA(chatId, texto) {
+  if (!PROVEDOR) return null;
+  const h = historico.get(chatId) || [];
+  h.push({ papel: 'cliente', texto });
+  try {
+    const resp = PROVEDOR === 'gemini' ? await chamarGemini(h.slice(-10)) : await chamarGrok(h.slice(-10));
     if (!resp) return null;
-    h.push({ role: 'assistant', content: resp });
+    h.push({ papel: 'ia', texto: resp });
     historico.set(chatId, h.slice(-10));
     return resp;
   } catch (err) {
-    console.error('Grok falhou:', err.message);
+    console.error('IA falhou:', err.message);
     return null;
   }
 }
 
-module.exports = { perguntarIA, iaLigada, MODELO };
+module.exports = { perguntarIA, iaLigada, MODELO: PROVEDOR ? `${PROVEDOR} · ${MODELO}` : 'nenhuma' };

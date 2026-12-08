@@ -154,7 +154,7 @@ body{font-family:system-ui,sans-serif;background:#0b1220;color:#e6edf7;margin:0;
 pre{white-space:pre-wrap;font-family:inherit;margin:4px 0 0}small{color:#9fb0cc}</style></head><body><div class="c">
 <h1>🤖 Robô ZapCell – ${esc(cfg.loja.whatsapp)}</h1>
 <div class="box">Kapso (API key): ${ok(KAPSO_API_KEY)}<br>Kapso (phone number id): ${ok(PHONE_NUMBER_ID)}<br>
-Segredo do webhook: ${ok(WEBHOOK_SECRET)}<br>Grok (IA): ${ok(iaLigada())} <span class="s">${esc(MODELO)}</span><br>
+Segredo do webhook: ${ok(WEBHOOK_SECRET)}<br>IA: ${ok(iaLigada())} <span class="s">${esc(MODELO)}</span><br>
 Número de avisos: ${NUMERO_AVISOS ? esc(NUMERO_AVISOS) : '<span class="s">só neste painel</span>'}</div>
 <h2 style="font-size:16px">📣 Últimos pedidos / avisos</h2>${lista}
 </div></body></html>`);
@@ -164,5 +164,5 @@ app.get('/saude', (_req, res) => res.json({ ok: true, kapso: Boolean(KAPSO_API_K
 
 app.listen(PORTA, () => {
   console.log(`🤖 Robô ZapCell no ar na porta ${PORTA}`);
-  console.log(`   Kapso: ${KAPSO_API_KEY && PHONE_NUMBER_ID ? 'configurada' : 'FALTA configurar'} | Grok: ${iaLigada() ? MODELO : 'desligado'}`);
+  console.log(`   Kapso: ${KAPSO_API_KEY && PHONE_NUMBER_ID ? 'configurada' : 'FALTA configurar'} | IA: ${MODELO}`);
 });
