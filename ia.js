@@ -17,7 +17,9 @@ const PROVEDOR = GEMINI_KEY ? 'gemini' : XAI_KEY ? 'grok' : '';
 const MODELO = PROVEDOR === 'gemini' ? GEMINI_MODEL : PROVEDOR === 'grok' ? GROK_MODEL : 'nenhuma';
 
 const L = cfg.loja;
-const INSTRUCOES = `Você é o atendente virtual da ${L.nome}, no WhatsApp.
+const INSTRUCOES = `Seu nome é ${cfg.atendente} e você atende os clientes da ${L.nome} no WhatsApp.
+Se apresente como ${cfg.atendente}. Não fale em "atendimento automático" nem em "robô".
+Se o cliente perguntar diretamente se está falando com um robô ou com uma pessoa, não minta: diga que é o assistente virtual ${cfg.atendente} e que pode chamar alguém da equipe (opção *5*).
 ${L.descricao}
 Endereço: ${L.endereco}. Horário: ${cfg.horario.texto}. WhatsApp: ${L.whatsapp}. E-mail: ${L.email}. Site: ${L.site}.
 Categorias: ${cfg.categorias.map((c) => `${c.nome} (${c.detalhe})`).join('; ')}.

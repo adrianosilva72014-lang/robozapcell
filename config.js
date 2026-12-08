@@ -5,6 +5,9 @@
 // ============================================================
 
 module.exports = {
+  // Nome com que o robô se apresenta aos clientes
+  atendente: 'Jefferson',
+
   loja: {
     nome: 'ZapCell',
     slogan: 'Peças para celular. Para o seu negócio.',

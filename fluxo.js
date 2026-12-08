@@ -42,7 +42,7 @@ const L = cfg.loja;
 
 function textoMenu(agora, comSaudacao = true) {
   const topo = comSaudacao
-    ? `${saudacao(agora)}! 👋 Aqui é o atendimento automático da *${L.nome}*.\n_${L.slogan}_\n\n`
+    ? `${saudacao(agora)}! 👋 Aqui é o *${cfg.atendente}*, da *${L.nome}*.\n_${L.slogan}_\n\n`
     : '';
   const fechado = lojaAberta(agora)
     ? ''
@@ -261,8 +261,8 @@ function chamarAtendente(e, agora, contato, chatId, texto, out) {
   e.etapa = 'menu';
   out.respostas.push(
     lojaAberta(agora)
-      ? '🙋 Certo! Já chamei um atendente, ele te responde aqui em instantes.\n\n_(Se quiser voltar ao atendimento automático, digite *menu*.)_'
-      : `🙋 Anotado! Estamos fora do horário (${cfg.horario.texto}), mas um atendente te responde assim que abrirmos.\n\n_(Para voltar ao automático, digite *menu*.)_`
+      ? '🙋 Certo! Já chamei um atendente, ele te responde aqui em instantes.\n\n_(Se quiser voltar ao menu, digite *menu*.)_'
+      : `🙋 Anotado! Estamos fora do horário (${cfg.horario.texto}), mas um atendente te responde assim que abrirmos.\n\n_(Para voltar ao menu, digite *menu*.)_`
   );
   out.aviso = `🙋 *CLIENTE PEDIU ATENDENTE*\nCliente: ${contato || chatId}\nÚltima msg: "${texto}"`;
 }
