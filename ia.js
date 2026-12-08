@@ -9,7 +9,7 @@
 const cfg = require('./config');
 
 const GEMINI_KEY = process.env.GEMINI_API_KEY || '';
-const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-2.5-flash';
+const GEMINI_MODEL = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
 const XAI_KEY = process.env.XAI_API_KEY || '';
 const GROK_MODEL = process.env.GROK_MODEL || 'grok-4';
 
@@ -43,7 +43,7 @@ async function chamarGemini(h) {
       body: JSON.stringify({
         systemInstruction: { parts: [{ text: INSTRUCOES }] },
         contents: h.map((m) => ({ role: m.papel === 'ia' ? 'model' : 'user', parts: [{ text: m.texto }] })),
-        generationConfig: { temperature: 0.4, maxOutputTokens: 400, thinkingConfig: { thinkingBudget: 0 } },
+        generationConfig: { temperature: 0.4, maxOutputTokens: 800 },
       }),
       signal: AbortSignal.timeout(25000),
     }
