@@ -22,6 +22,9 @@ const SENHA_PAINEL = process.env.PAINEL_SENHA || '';
 // número da loja nas últimas 24h para receber texto livre.
 const NUMEROS_AVISOS = (process.env.NUMERO_AVISOS || '')
   .split(',').map((x) => x.replace(/\D/g, '')).filter((x) => x.length >= 12);
+// Celular do Brasil pode estar no WhatsApp com ou sem o 9 (ex.: 5531995407700 = 553195407700)
+const semNove = (n) => (/^55\d{2}9\d{8}$/.test(n) ? n.slice(0, 4) + n.slice(5) : n);
+const ehEquipe = (n) => NUMEROS_AVISOS.some((x) => semNove(x) === semNove(n));
 
 const jaProcessadas = new Set();
 const equipeAtivaAte = new Map(); // número da equipe -> até quando a janela de 24h está aberta
@@ -118,8 +121,8 @@ async function tratarEvento(evento, payload) {
 
   // Mensagem de alguém da EQUIPE (números de aviso): não é cliente.
   // Serve para abrir a janela de 24h do WhatsApp e liberar os avisos.
-  if (NUMEROS_AVISOS.includes(telefone)) {
-    equipeAtivaAte.set(telefone, Date.now() + 24 * 60 * 60 * 1000);
+  if (ehEquipe(telefone)) {
+    equipeAtivaAte.set(semNove(telefone), Date.now() + 24 * 60 * 60 * 1000);
     const pend = avisosPendentes.splice(0);
     await enviar(telefone,
       '✅ Avisos da ZapCell *ativados por 24h* neste número.\n' +
@@ -191,7 +194,7 @@ pre{white-space:pre-wrap;font-family:inherit;margin:4px 0 0}small{color:#9fb0cc}
 <div class="box">Kapso (API key): ${ok(KAPSO_API_KEY)}<br>Kapso (phone number id): ${ok(PHONE_NUMBER_ID)}<br>
 Segredo do webhook: ${ok(WEBHOOK_SECRET)}<br>IA: ${ok(iaLigada())} <span class="s">${esc(MODELO)}</span><br>
 Sistema da loja (catálogo/OS/pedidos): ${ok(sis.ligado())}<br>
-Avisos para: ${NUMEROS_AVISOS.length ? NUMEROS_AVISOS.map((n) => esc(n) + ((equipeAtivaAte.get(n) || 0) > Date.now() ? ' <b style="color:#2ee59d">ativo</b>' : ' <b style="color:#ffb020">precisa mandar "oi" para a loja</b>')).join('<br>') : '<span class="s">só neste painel</span>'}</div>
+Avisos para: ${NUMEROS_AVISOS.length ? NUMEROS_AVISOS.map((n) => esc(n) + ((equipeAtivaAte.get(semNove(n)) || 0) > Date.now() ? ' <b style="color:#2ee59d">ativo</b>' : ' <b style="color:#ffb020">precisa mandar "oi" para a loja</b>')).join('<br>') : '<span class="s">só neste painel</span>'}</div>
 <h2 style="font-size:16px">📣 Últimos pedidos / avisos</h2>${lista}
 </div></body></html>`);
 });
