@@ -24,6 +24,8 @@ const NUMEROS_AVISOS = (process.env.NUMERO_AVISOS || '')
   .split(',').map((x) => x.replace(/\D/g, '')).filter((x) => x.length >= 12);
 
 const jaProcessadas = new Set();
+const equipeAtivaAte = new Map(); // número da equipe -> até quando a janela de 24h está aberta
+const avisosPendentes = [];
 const avisosRecentes = []; // aparece no painel
 const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -53,9 +55,16 @@ async function enviar(para, texto) {
 async function avisarLoja(texto) {
   avisosRecentes.unshift({ quando: new Date().toISOString(), texto });
   avisosRecentes.length = Math.min(avisosRecentes.length, 100);
+  let entregue = false;
   for (const num of NUMEROS_AVISOS) {
     const ok = await enviar(num, texto);
-    if (!ok) console.error(`Aviso NÃO entregue para ${num} (ele precisa mandar uma mensagem para o número da loja a cada 24h)`);
+    if (ok) entregue = true;
+    else console.error(`Aviso NÃO entregue para ${num} (ele precisa mandar uma mensagem para o número da loja a cada 24h)`);
+  }
+  // Ninguém recebeu: guarda para entregar quando alguém da equipe mandar mensagem
+  if (!entregue && NUMEROS_AVISOS.length) {
+    avisosPendentes.push(texto);
+    if (avisosPendentes.length > 20) avisosPendentes.shift();
   }
 }
 
@@ -106,6 +115,21 @@ async function tratarEvento(evento, payload) {
   if (evento && evento !== 'whatsapp.message.received') return;
 
   const texto = textoDaMensagem(msg);
+
+  // Mensagem de alguém da EQUIPE (números de aviso): não é cliente.
+  // Serve para abrir a janela de 24h do WhatsApp e liberar os avisos.
+  if (NUMEROS_AVISOS.includes(telefone)) {
+    equipeAtivaAte.set(telefone, Date.now() + 24 * 60 * 60 * 1000);
+    const pend = avisosPendentes.splice(0);
+    await enviar(telefone,
+      '✅ Avisos da ZapCell *ativados por 24h* neste número.\n' +
+      'Quando um cliente finalizar pedido ou pedir atendimento, eu te aviso aqui.\n\n' +
+      '_Mande qualquer mensagem aqui 1 vez por dia para manter os avisos ligados._' +
+      (pend.length ? `\n\n📬 Avisos que ficaram parados: *${pend.length}*` : ''));
+    for (const a of pend.slice(-5)) { await esperar(400); await enviar(telefone, a); }
+    return;
+  }
+
   const nome = conversa.contact_name || 'sem nome';
   const contato = `${nome} – wa.me/${telefone}`;
 
@@ -167,7 +191,7 @@ pre{white-space:pre-wrap;font-family:inherit;margin:4px 0 0}small{color:#9fb0cc}
 <div class="box">Kapso (API key): ${ok(KAPSO_API_KEY)}<br>Kapso (phone number id): ${ok(PHONE_NUMBER_ID)}<br>
 Segredo do webhook: ${ok(WEBHOOK_SECRET)}<br>IA: ${ok(iaLigada())} <span class="s">${esc(MODELO)}</span><br>
 Sistema da loja (catálogo/OS/pedidos): ${ok(sis.ligado())}<br>
-Avisos para: ${NUMEROS_AVISOS.length ? esc(NUMEROS_AVISOS.join(', ')) : '<span class="s">só neste painel</span>'}</div>
+Avisos para: ${NUMEROS_AVISOS.length ? NUMEROS_AVISOS.map((n) => esc(n) + ((equipeAtivaAte.get(n) || 0) > Date.now() ? ' <b style="color:#2ee59d">ativo</b>' : ' <b style="color:#ffb020">precisa mandar "oi" para a loja</b>')).join('<br>') : '<span class="s">só neste painel</span>'}</div>
 <h2 style="font-size:16px">📣 Últimos pedidos / avisos</h2>${lista}
 </div></body></html>`);
 });
