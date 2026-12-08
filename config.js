@@ -8,6 +8,12 @@ module.exports = {
   // Nome com que o robô se apresenta aos clientes
   atendente: 'Jefferson',
 
+  // Equipe que recebe os avisos no WhatsApp (número como aparece no WhatsApp)
+  equipe: [
+    { nome: 'Lucas', funcao: 'vendedor e técnico', numero: '553183939324' },
+    { nome: 'Jefferson', funcao: 'equipe', numero: '553195407700' },
+  ],
+
   loja: {
     nome: 'ZapCell',
     slogan: 'Peças para celular. Para o seu negócio.',
