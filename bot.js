@@ -108,6 +108,7 @@ async function tratarEvento(evento, payload) {
 
   // Mensagem que SAIU do número da loja
   if (direcao === 'outbound' || evento === 'whatsapp.message.sent') {
+    console.log(`↗️ Saiu mensagem para ${telefone} (origem: ${origem || 'desconhecida'}, evento: ${evento})`);
     // Atendente respondeu pelo app WhatsApp Business ou pela caixa de entrada da Kapso -> robô fica quieto
     if (origem && origem !== 'cloud_api') {
       pausarPorAtendente(telefone);
