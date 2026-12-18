@@ -1,7 +1,8 @@
 // ============================================================
-//  ROBÔ DE WHATSAPP – ZAPCELL  (Kapso + Grok)
-//  A Kapso entrega as mensagens do WhatsApp neste servidor (webhook)
-//  e o robô responde pela API da Kapso.
+//  ROBÔ DE WHATSAPP – ZAPCELL
+//  Dois modos de conexão (variável MODO_WHATSAPP):
+//    qr    -> aparelho conectado pelo QR Code (grátis, sem limite) [padrão]
+//    kapso -> API oficial pela Kapso (webhook)
 // ============================================================
 const express = require('express');
 const crypto = require('crypto');
@@ -10,6 +11,10 @@ const cfg = require('./config');
 const { processar, pausarPorAtendente } = require('./fluxo');
 const { perguntarIA, iaLigada, MODELO } = require('./ia');
 const sis = require('./sistema');
+const wa = require('./whatsapp-qr');
+const QRCode = require('qrcode');
+
+const MODO = (process.env.MODO_WHATSAPP || 'qr').toLowerCase();
 
 const PORTA = process.env.PORT || 3000;
 const KAPSO_API_KEY = process.env.KAPSO_API_KEY || '';
@@ -37,6 +42,7 @@ const esperar = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // ---------------- Kapso: enviar mensagem ----------------
 async function enviar(para, texto) {
+  if (MODO === 'qr') return wa.enviar(para, texto);
   if (!KAPSO_API_KEY || !PHONE_NUMBER_ID) { console.log(`[sem Kapso] -> ${para}: ${texto}`); return false; }
   try {
     const r = await fetch(`${KAPSO_BASE}/${PHONE_NUMBER_ID}/messages`, {
@@ -122,10 +128,15 @@ async function tratarEvento(evento, payload) {
   if (evento && evento !== 'whatsapp.message.received') return;
 
   const texto = textoDaMensagem(msg);
+  await atenderMensagem({ telefone, texto, nome: conversa.contact_name || 'sem nome' });
+}
 
+// Mensagem que chegou de alguém (cliente ou equipe) — usado pelos dois modos
+async function atenderMensagem({ telefone, texto, nome }) {
   // Mensagem de alguém da EQUIPE (números de aviso): não é cliente.
   // Serve para abrir a janela de 24h do WhatsApp e liberar os avisos.
   if (ehEquipe(telefone)) {
+    if (MODO === 'qr') return; // no modo QR não existe janela de 24h: conversa da equipe é ignorada
     equipeAtivaAte.set(semNove(telefone), Date.now() + 24 * 60 * 60 * 1000);
     const pend = avisosPendentes.splice(0);
     await enviar(telefone,
@@ -139,7 +150,6 @@ async function tratarEvento(evento, payload) {
 
   if (!roboLigado) return; // robô desligado no painel: a equipe atende tudo
 
-  const nome = conversa.contact_name || 'sem nome';
   const contato = `${nome} – wa.me/${telefone}`;
 
   const r = await processar(telefone, texto || '[mídia]', Date.now(), contato, telefone);
@@ -165,6 +175,7 @@ const app = express();
 app.use(express.json({ limit: '2mb', verify: (req, _res, buf) => { req.rawBody = buf; } }));
 
 app.post('/webhook', (req, res) => {
+  if (MODO !== 'kapso') return res.status(200).send('ignorado (modo QR)'); // evita responder em dobro
   if (!assinaturaValida(req)) return res.status(401).send('assinatura inválida');
   const evento = req.get('X-Webhook-Event') || '';
   const corpo = req.body || {};
@@ -191,7 +202,7 @@ app.post('/alternar', express.urlencoded({ extended: false }), (req, res) => {
   res.redirect(303, `/?senha=${encodeURIComponent(req.body.senha || '')}`);
 });
 
-app.get('/', (req, res) => {
+app.get('/', async (req, res) => {
   if (!senhaOk(req.query.senha)) {
     return res.status(401).send(`<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <body style="font-family:system-ui;background:#0b1220;color:#e6edf7;display:flex;min-height:100vh;align-items:center;justify-content:center;margin:0">
@@ -199,19 +210,34 @@ app.get('/', (req, res) => {
 <input name="senha" type="password" placeholder="Senha" style="padding:12px;border-radius:10px;border:1px solid #23314f;background:#0b1220;color:#fff;font-size:16px"><br><br>
 <button style="padding:12px 24px;border-radius:10px;border:0;background:#2563eb;color:#fff;font-size:16px">Entrar</button></form></body>`);
   }
-  const tudoOk = Boolean(KAPSO_API_KEY && PHONE_NUMBER_ID && WEBHOOK_SECRET);
+  const tudoOk = MODO === 'qr' ? wa.estado.status === 'conectado' : Boolean(KAPSO_API_KEY && PHONE_NUMBER_ID && WEBHOOK_SECRET);
+  let conexaoHtml = '';
+  if (MODO === 'qr') {
+    const st = wa.estado.status;
+    if (st === 'conectado') {
+      conexaoHtml = `<div class="linha"><span>📱 WhatsApp da loja</span><span class="tag ok">conectado</span></div>`;
+    } else if (wa.estado.qr) {
+      const img = await QRCode.toDataURL(wa.estado.qr, { width: 300, margin: 1 });
+      conexaoHtml = `<b>📱 Conectar o WhatsApp da loja</b>
+<div style="background:#fff;border-radius:14px;padding:10px;margin:12px auto;width:max-content"><img src="${img}" width="280" height="280" alt="QR Code"></div>
+<ol class="s" style="line-height:1.7"><li>No celular da ZapCell, abra o <b>WhatsApp Business</b></li><li>Toque em <b>⋮ → Dispositivos conectados → Conectar dispositivo</b></li><li>Aponte a câmera para este QR Code</li></ol>
+<p class="s">O código muda sozinho a cada ~20 segundos; a página atualiza sozinha.</p>`;
+    } else {
+      conexaoHtml = `<div class="linha"><span>📱 WhatsApp da loja</span><span class="tag at">${esc(st)}</span></div>`;
+    }
+  }
   const lista = avisosRecentes.map((a) =>
     `<div class="a"><small>${new Date(a.quando).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' })}</small><pre>${esc(a.texto.replace(/\*/g, ''))}</pre></div>`
   ).join('') || '<p class="s">Nenhum pedido ainda.</p>';
   const equipeHtml = NUMEROS_AVISOS.map((n) => {
-    const ativo = (equipeAtivaAte.get(semNove(n)) || 0) > Date.now();
+    const ativo = MODO === 'qr' ? wa.estado.status === 'conectado' : (equipeAtivaAte.get(semNove(n)) || 0) > Date.now();
     return `<div class="linha"><span>👤 ${esc(nomeEquipe(n))}</span>${ativo
       ? '<span class="tag ok">recebendo avisos</span>'
       : '<span class="tag at">mandar "oi" para a loja</span>'}</div>`;
   }).join('');
   const senhaCampo = `<input type="hidden" name="senha" value="${esc(req.query.senha || '')}">`;
   res.send(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="30">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="${MODO === 'qr' && wa.estado.status !== 'conectado' ? 15 : 30}">
 <title>ZapCell · Atendimento</title><style>
 body{font-family:system-ui,sans-serif;background:#0b1220;color:#e6edf7;margin:0;padding:20px}
 .c{max-width:560px;margin:auto}h1{font-size:20px;margin:4px 0 2px}.s{color:#9fb0cc;font-size:14px}
@@ -234,11 +260,12 @@ pre{white-space:pre-wrap;font-family:inherit;margin:4px 0 0}small{color:#9fb0cc}
   </div></div>
   <form method="post" action="/alternar">${senhaCampo}<input type="hidden" name="ligar" value="${roboLigado ? '0' : '1'}">
     <button class="bt ${roboLigado ? 'des' : 'lig'}">${roboLigado ? '⏸️ Desligar funcionário' : '▶️ Ligar funcionário'}</button></form>
-  ${tudoOk ? '' : '<p class="s" style="color:#fcd34d">⚠️ Conexão com o WhatsApp incompleta — fale com o suporte.</p>'}
+  ${tudoOk || MODO === 'qr' ? '' : '<p class="s" style="color:#fcd34d">⚠️ Conexão com o WhatsApp incompleta — fale com o suporte.</p>'}
 </div>
+${conexaoHtml ? `<div class="card">${conexaoHtml}</div>` : ''}
 
 <div class="card"><b>📣 Equipe que recebe os avisos</b>${equipeHtml || '<p class="s">Nenhum número cadastrado.</p>'}
-<p class="s">Cada um manda um "oi" para o WhatsApp da loja 1 vez por dia para continuar recebendo.</p></div>
+${MODO === 'qr' ? '' : '<p class="s">Cada um manda um "oi" para o WhatsApp da loja 1 vez por dia para continuar recebendo.</p>'}</div>
 
 <h2 style="font-size:16px">🛒 Últimos pedidos e chamados</h2>${lista}
 </div></body></html>`);
@@ -272,10 +299,23 @@ app.get('/diagnostico', async (req, res) => {
   });
 });
 
-app.get('/saude', (_req, res) => res.json({ ok: true, kapso: Boolean(KAPSO_API_KEY && PHONE_NUMBER_ID), ia: iaLigada() }));
+app.get('/saude', (_req, res) => res.json({ ok: true, modo: MODO, whatsapp: MODO === 'qr' ? wa.estado.status : 'kapso', ia: iaLigada() }));
+
+if (MODO === 'qr') {
+  wa.iniciar({
+    onMensagem: (m) => atenderMensagem(m),
+    onSaidaHumana: ({ telefone }) => {
+      pausarPorAtendente(telefone);
+      console.log(`👤 Atendente assumiu ${telefone} por ${cfg.pausaAtendenteMin} min`);
+    },
+  }).catch((e) => console.error('Erro ao iniciar WhatsApp:', e));
+  // Render grátis "dorme" sem acesso: o próprio robô se visita a cada 10 min para continuar acordado
+  const URL_PUBLICA = process.env.RENDER_EXTERNAL_URL || process.env.URL_PUBLICA;
+  if (URL_PUBLICA) setInterval(() => fetch(`${URL_PUBLICA}/saude`).catch(() => {}), 10 * 60 * 1000);
+}
 
 app.listen(PORTA, () => {
   sis.carregarCatalogo(true).then((c) => console.log(`📦 Catálogo do sistema: ${c.length} itens`));
   console.log(`🤖 Robô ZapCell no ar na porta ${PORTA}`);
-  console.log(`   Kapso: ${KAPSO_API_KEY && PHONE_NUMBER_ID ? 'configurada' : 'FALTA configurar'} | IA: ${MODELO}`);
+  console.log(`   Modo WhatsApp: ${MODO} | IA: ${MODELO}`);
 });
