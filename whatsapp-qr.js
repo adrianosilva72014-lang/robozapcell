@@ -4,6 +4,8 @@
 //  funcionando normal; o robô entra como "aparelho conectado".
 // ============================================================
 const pino = require('pino');
+const fs = require('fs');
+const PASTA = process.env.PASTA_SESSAO || './sessao';
 const { sessaoNoBanco, useBancoAuthState, apagarSessaoInteira } = require('./sessao-db');
 
 const estado = { status: 'iniciando', qr: null, numero: null, desde: null, ultimoErro: null, codigo: null };
@@ -47,7 +49,7 @@ async function iniciar(h) {
     auth = await useBancoAuthState({ initAuthCreds, BufferJSON, proto });
   } else if (!auth) {
     console.warn('⚠️ Sessão SEM banco: vai pedir QR de novo a cada reinício do servidor.');
-    auth = await B.useMultiFileAuthState(process.env.PASTA_SESSAO || './sessao');
+    auth = await B.useMultiFileAuthState(PASTA);
   }
 
   let version;
@@ -76,12 +78,20 @@ async function iniciar(h) {
     if (u.connection === 'close') {
       const codigo = u.lastDisconnect?.error?.output?.statusCode;
       estado.ultimoErro = `${codigo || ''} ${u.lastDisconnect?.error?.message || ''}`.trim();
-      if (codigo === DisconnectReason.loggedOut) {
-        estado.status = 'desconectado — leia o QR de novo';
-        console.log('⚠️ O aparelho foi desconectado pelo celular. Limpando sessão para novo QR.');
-        if (sessaoNoBanco()) await apagarSessaoInteira();
-        auth = null;
-        setTimeout(() => iniciar(), 3000);
+      estado.codigo = null;
+      // "account" só existe depois que o celular aprovou a conexão (QR ou código)
+      const pareado = Boolean(auth?.state?.creds?.account);
+      const reiniciar = codigo === DisconnectReason.restartRequired; // normal logo após ler o QR
+      if (codigo === DisconnectReason.loggedOut || (!pareado && !reiniciar)) {
+        // sessão inválida ou que nunca terminou de conectar: começa do zero
+        if (codigo === DisconnectReason.loggedOut) console.log('⚠️ Sessão recusada/desconectada. Gerando QR novo.');
+        await resetarSessao();
+        estado.status = 'aguardando QR';
+        setTimeout(() => iniciar(), codigo === DisconnectReason.loggedOut ? 3000 : 1000);
+      } else if (reiniciar) {
+        estado.status = 'conectando';
+        console.log('🔗 Celular aprovou a conexão, finalizando...');
+        setTimeout(() => iniciar(), 500);
       } else {
         estado.status = 'reconectando';
         tentativas++;
@@ -162,8 +172,22 @@ async function pedirCodigo(numero) {
   return estado.codigo;
 }
 
+async function resetarSessao() {
+  try {
+    if (sessaoNoBanco()) await apagarSessaoInteira();
+    else fs.rmSync(PASTA, { recursive: true, force: true });
+  } catch (e) { console.error('Reset sessão:', e.message); }
+  auth = null;
+}
+
+// Força um QR novo (botão "Atualizar" do painel)
+async function novoQR() {
+  if (estado.status === 'conectado') return;
+  try { sock?.end(new Error('novo QR pedido no painel')); } catch { /* ignora */ }
+}
+
 async function desconectar() {
   try { await sock?.logout(); } catch { /* ignora */ }
 }
 
-module.exports = { iniciar, enviar, estado, desconectar, pedirCodigo };
+module.exports = { iniciar, enviar, estado, desconectar, pedirCodigo, novoQR };
