@@ -251,6 +251,27 @@ app.get('/teste-ia', async (req, res) => {
   res.json({ ia: MODELO, resposta: resp || '(sem resposta — veja os logs)' });
 });
 
+// Diagnóstico da conexão com o WhatsApp (Kapso/Meta): /diagnostico?senha=SUA_SENHA
+app.get('/diagnostico', async (req, res) => {
+  if (!senhaOk(req.query.senha)) return res.status(401).send('Acesso negado');
+  const h = { 'X-API-Key': KAPSO_API_KEY };
+  const pega = async (url) => {
+    try {
+      const r = await fetch(url, { headers: h, signal: AbortSignal.timeout(15000) });
+      const t = await r.text();
+      let j; try { j = JSON.parse(t); } catch { j = t.slice(0, 500); }
+      return { status: r.status, dados: j };
+    } catch (e) { return { erro: e.message }; }
+  };
+  const campos = 'display_phone_number,verified_name,status,quality_rating,name_status,code_verification_status,platform_type,throughput,messaging_limit_tier,health_status';
+  res.json({
+    agora: new Date().toISOString(),
+    numero_meta: await pega(`${KAPSO_BASE}/${PHONE_NUMBER_ID}?fields=${campos}`),
+    numero_kapso: await pega(`https://api.kapso.ai/platform/v1/whatsapp/phone_numbers/${PHONE_NUMBER_ID}`),
+    webhooks_kapso: await pega(`https://api.kapso.ai/platform/v1/whatsapp/phone_numbers/${PHONE_NUMBER_ID}/webhooks`),
+  });
+});
+
 app.get('/saude', (_req, res) => res.json({ ok: true, kapso: Boolean(KAPSO_API_KEY && PHONE_NUMBER_ID), ia: iaLigada() }));
 
 app.listen(PORTA, () => {
