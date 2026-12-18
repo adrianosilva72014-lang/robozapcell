@@ -6,7 +6,7 @@
 const pino = require('pino');
 const { sessaoNoBanco, useBancoAuthState, apagarSessaoInteira } = require('./sessao-db');
 
-const estado = { status: 'iniciando', qr: null, numero: null, desde: null, ultimoErro: null };
+const estado = { status: 'iniciando', qr: null, numero: null, desde: null, ultimoErro: null, codigo: null };
 const enviadasPeloRobo = new Set();
 const jidPorTelefone = new Map(); // telefone -> jid que o cliente usou (pode ser @lid)
 const cacheOnWhatsApp = new Map();
@@ -57,7 +57,7 @@ async function iniciar(h) {
     auth: { creds: auth.state.creds, keys: B.makeCacheableSignalKeyStore(auth.state.keys, pino({ level: 'silent' })) },
     version,
     logger: pino({ level: 'warn' }),
-    browser: Browsers.ubuntu('Robo ZapCell'),
+    browser: Browsers.macOS('Google Chrome'),
     markOnlineOnConnect: false,
     syncFullHistory: false,
     generateHighQualityLinkPreview: false,
@@ -69,7 +69,7 @@ async function iniciar(h) {
     if (u.qr) { estado.qr = u.qr; estado.status = 'aguardando QR'; }
     if (u.connection === 'open') {
       tentativas = 0;
-      estado.qr = null; estado.status = 'conectado'; estado.desde = new Date();
+      estado.qr = null; estado.codigo = null; estado.status = 'conectado'; estado.desde = new Date();
       estado.numero = digitos(sock.user?.id);
       console.log(`✅ WhatsApp conectado pelo QR: ${estado.numero}`);
     }
@@ -151,8 +151,19 @@ async function enviar(para, texto) {
   }
 }
 
+// Conectar com código (sem câmera): WhatsApp > Dispositivos conectados > Conectar com número de telefone
+async function pedirCodigo(numero) {
+  const num = String(numero || '').replace(/\D/g, '');
+  if (!sock) throw new Error('WhatsApp ainda iniciando, tente em alguns segundos');
+  if (estado.status === 'conectado') throw new Error('Já está conectado');
+  const c = await sock.requestPairingCode(num);
+  estado.codigo = c && c.length === 8 ? `${c.slice(0, 4)}-${c.slice(4)}` : c;
+  console.log('🔑 Código de conexão gerado');
+  return estado.codigo;
+}
+
 async function desconectar() {
   try { await sock?.logout(); } catch { /* ignora */ }
 }
 
-module.exports = { iniciar, enviar, estado, desconectar };
+module.exports = { iniciar, enviar, estado, desconectar, pedirCodigo };

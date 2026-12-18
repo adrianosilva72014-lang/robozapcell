@@ -194,6 +194,13 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const senhaOk = (v) => !SENHA_PAINEL || v === SENHA_PAINEL;
 const nomeEquipe = (n) => (cfg.equipe.find((x) => semNove(x.numero) === semNove(n)) || {}).nome || n;
 
+app.post('/codigo', express.urlencoded({ extended: false }), async (req, res) => {
+  if (!senhaOk(req.body.senha)) return res.status(401).send('Acesso negado');
+  const numero = process.env.NUMERO_LOJA_WHATSAPP || '553181116688'; // como está cadastrado no WhatsApp (sem o 9)
+  try { await wa.pedirCodigo(numero); } catch (e) { console.error('Código:', e.message); }
+  res.redirect(303, `/?senha=${encodeURIComponent(req.body.senha || '')}`);
+});
+
 app.post('/alternar', express.urlencoded({ extended: false }), (req, res) => {
   if (!senhaOk(req.body.senha)) return res.status(401).send('Acesso negado');
   roboLigado = req.body.ligar === '1';
@@ -221,7 +228,14 @@ app.get('/', async (req, res) => {
       conexaoHtml = `<b>📱 Conectar o WhatsApp da loja</b>
 <div style="background:#fff;border-radius:14px;padding:10px;margin:12px auto;width:max-content"><img src="${img}" width="280" height="280" alt="QR Code"></div>
 <ol class="s" style="line-height:1.7"><li>No celular da ZapCell, abra o <b>WhatsApp Business</b></li><li>Toque em <b>⋮ → Dispositivos conectados → Conectar dispositivo</b></li><li>Aponte a câmera para este QR Code</li></ol>
-<p class="s">O código muda sozinho a cada ~20 segundos; a página atualiza sozinha.</p>`;
+<p class="s">O código muda sozinho a cada ~20 segundos; a página atualiza sozinha.</p>
+<hr style="border:0;border-top:1px solid #23314f;margin:16px 0">
+<b>🔑 Não conseguiu ler? Conecte com código</b>
+${wa.estado.codigo
+  ? `<div style="font-size:34px;font-weight:800;letter-spacing:4px;text-align:center;margin:12px 0;color:#6ee7b7">${esc(wa.estado.codigo)}</div>
+<ol class="s" style="line-height:1.7"><li>No celular da ZapCell: <b>⋮ → Dispositivos conectados → Conectar dispositivo</b></li><li>Toque em <b>Conectar com número de telefone</b></li><li>Digite o código acima</li></ol>`
+  : `<form method="post" action="/codigo" style="margin-top:10px">${'<input type="hidden" name="senha" value="' + esc(req.query.senha || '') + '">'}
+<button class="bt lig" style="margin-top:6px">Gerar código para ${esc(cfg.loja.whatsapp)}</button></form>`}`;
     } else {
       conexaoHtml = `<div class="linha"><span>📱 WhatsApp da loja</span><span class="tag at">${esc(st)}</span></div>`;
     }
@@ -237,7 +251,7 @@ app.get('/', async (req, res) => {
   }).join('');
   const senhaCampo = `<input type="hidden" name="senha" value="${esc(req.query.senha || '')}">`;
   res.send(`<!doctype html><html lang="pt-br"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="${MODO === 'qr' && wa.estado.status !== 'conectado' ? 15 : 30}">
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="refresh" content="${MODO === 'qr' && wa.estado.status !== 'conectado' ? (wa.estado.codigo ? 60 : 20) : 30}">
 <title>ZapCell · Atendimento</title><style>
 body{font-family:system-ui,sans-serif;background:#0b1220;color:#e6edf7;margin:0;padding:20px}
 .c{max-width:560px;margin:auto}h1{font-size:20px;margin:4px 0 2px}.s{color:#9fb0cc;font-size:14px}
